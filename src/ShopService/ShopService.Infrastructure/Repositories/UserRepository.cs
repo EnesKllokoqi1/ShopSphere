@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using ShopService.Application.DTOs.UserDTOs;
 using ShopService.Application.Interfaces;
 using ShopService.Domain.Entities;
@@ -6,6 +6,7 @@ using ShopService.Infrastructure.Data;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -27,27 +28,30 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<bool> DeleteUser(Guid guid)
         {
-            var user = await _appDbContext.Users.FindAsync(guid);
-            if (user is not null)
-            {
-                _appDbContext.Users.Remove(user);
-                await _appDbContext.SaveChangesAsync();
-                return true;
-            }
-            return false;               
+            var user = await _appDbContext.Users
+           .FirstOrDefaultAsync(u => u.Id == guid);
+            if (user is null) return false;
+
+            bool hasOrders = await _appDbContext.Orders.AnyAsync(o => o.UserId == guid);
+            bool hasReviews = await _appDbContext.Reviews.AnyAsync(r => r.UserId == guid);
+            if (hasOrders || hasReviews) return false;
+
+            _appDbContext.Users.Remove(user);
+            await _appDbContext.SaveChangesAsync();
+            return true;
         }
 
         public async Task<bool> EmailExistsAsync(string email)
         {
             var normalizedEmail = email.Trim().ToLower();
-            var check = await _appDbContext.Users.AnyAsync(e=>e.EmailAddress==normalizedEmail);
+            var check = await _appDbContext.Users.AnyAsync(e=>e.EmailAddress.ToLower()==normalizedEmail);
             if (check) { return true; }
             return false;
         }
         public async Task<User?> GetByEmailAsync(string email)
         {
             var normalizedEmail = email.Trim().ToLower();
-            var user = await _appDbContext.Users.FirstOrDefaultAsync(e => e.EmailAddress == normalizedEmail);
+            var user = await _appDbContext.Users.FirstOrDefaultAsync(e => e.EmailAddress.ToLower() == normalizedEmail);
             if (user is not null)
             {
                 return user;
@@ -63,16 +67,33 @@ namespace ShopService.Infrastructure.Repositories
         public async Task<User?> UpdateUser(User updatedUser, Guid guid)
         {
             var user = await GetUser(guid);
-            if (user is null )
+            if (user is null) return null;
+
+            var newEmail = updatedUser.EmailAddress?.Trim().ToLower();
+            if (!string.IsNullOrWhiteSpace(newEmail) &&
+                !string.Equals(user.EmailAddress, newEmail, StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                bool exists = await _appDbContext.Users
+                    .AnyAsync(u => u.Id != guid && u.EmailAddress.ToLower() == newEmail);
+                if (exists) return null;
+
+                user.EmailAddress = newEmail;
+                user.IsEmailVerified = false;
+                user.EmailVerificationToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+                user.EmailVerificationTokenExpiry = DateTime.UtcNow.AddHours(24);
             }
-            user.FirstName = updatedUser.FirstName;
-            user.LastName = updatedUser.LastName;
-            user.EmailAddress = updatedUser.EmailAddress;
-            user.Age = updatedUser.Age;
-            user.PhoneNumber = updatedUser.PhoneNumber;
-            user.Gender = updatedUser.Gender;
+
+            if (!string.IsNullOrWhiteSpace(updatedUser.FirstName))
+                user.FirstName = updatedUser.FirstName.Trim();
+            if (!string.IsNullOrWhiteSpace(updatedUser.LastName))
+                user.LastName = updatedUser.LastName.Trim();
+            if (updatedUser.Age > 0)
+                user.Age = updatedUser.Age;
+            if (!string.IsNullOrWhiteSpace(updatedUser.PhoneNumber))
+                user.PhoneNumber = updatedUser.PhoneNumber.Trim();
+            if (updatedUser.Gender.HasValue)
+                user.Gender = updatedUser.Gender.Value;
+
             await _appDbContext.SaveChangesAsync();
             return user;
         }
