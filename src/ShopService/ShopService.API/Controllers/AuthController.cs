@@ -44,10 +44,7 @@ namespace ShopService.API.Controllers
             var tokens = await _authService.LogInAsync(userLoginDTO);
             if (tokens is null)
             {
-                return BadRequest(new
-                {
-                    Message = "Invalid credentials or account is not verified."
-                });
+                return Unauthorized(new { Message = "Invalid email or password." });
             }
 
             CreateCookies(tokens);
@@ -65,16 +62,7 @@ namespace ShopService.API.Controllers
             {
                 return Unauthorized(new { Message = "User is not authenticated." });
             }
-
-            var check = await _authService.LogoutAsync(userId);
-            if (!check)
-            {
-                return NotFound(new
-                {
-                    Message = "User was not found."
-                });
-            }
-
+            await _authService.LogoutAsync(userId);
             DeleteCookies();
             return Ok(new
             {
@@ -90,16 +78,9 @@ namespace ShopService.API.Controllers
             {
                 return Unauthorized(new { Message = "User is not authenticated." });
             }
-
-            var check = await _authService.DeleteUserAsync(userId);
-            if (!check)
-            {
-                return NotFound(new
-                {
-                    Message = "User was not found."
-                });
-            }
-
+            var success = await _authService.DeleteUserAsync(userId);
+            if (!success)
+                return Conflict(new { Message = "Cannot delete account with existing orders or reviews." });
             DeleteCookies();
             return Ok(new { Message = "User account deleted successfully." });
         }
@@ -140,15 +121,13 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult<ResendVerificationResponseDTO?>> ResendVerificationToken([FromBody] ResendVerificationRequestDTO resendVerificationRequestDTO)
         {
             var user = await _authService.ResendVerificationAsync(resendVerificationRequestDTO.EmailAddress);
+
             if (user is null)
             {
-                return NotFound(new
-                {
-                    Message = "User was not found."
-                });
+                return Ok(new { Message = "If the email requires verification, a new token has been generated." });
             }
 
-            return Ok(user);
+            return Ok(new { Message = "New verification token generated.", Data = user });
         }
         [Authorize]
         [HttpGet("me")]
@@ -174,7 +153,7 @@ namespace ShopService.API.Controllers
             var refreshToken = Request.Cookies["refresh_token"];
             if (string.IsNullOrWhiteSpace(refreshToken))
             {
-                return BadRequest(new { Message = "A valid session cookie is required to refresh tokens." });
+                return Unauthorized(new { Message = "A valid session cookie is required to refresh tokens." });
             }
 
             var tokens = await _authService.RefreshTokens(refreshToken);

@@ -103,7 +103,7 @@ namespace ShopService.Application.Service
             {
                 FirstName = userRegisterDTO.FirstName,
                 LastName = userRegisterDTO.LastName,
-                EmailAddress = userRegisterDTO.EmailAddress,
+                EmailAddress = userRegisterDTO.EmailAddress.Trim().ToLower(),
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(userRegisterDTO.Password),
                 Age = userRegisterDTO.Age,
                 PhoneNumber = userRegisterDTO.PhoneNumber,
@@ -113,7 +113,7 @@ namespace ShopService.Application.Service
                 EmailVerificationToken = GenerateVerificationToken(),
                 EmailVerificationTokenExpiry = DateTime.UtcNow.AddHours(24)
             };
-            if (await _userRepository.EmailExistsAsync(userRegisterDTO.EmailAddress))
+            if (await _userRepository.EmailExistsAsync(userRegisterDTO.EmailAddress.Trim().ToLower()))
             {
                 return null;
             }
@@ -121,29 +121,19 @@ namespace ShopService.Application.Service
             return MapUserDto(createdUser);
         }
 
-        public async Task<UserResponseDTO?> UpdateUserAsync(UserUpdateDTO user,Guid guid)
+        public async Task<UserResponseDTO?> UpdateUserAsync(UserUpdateDTO dto,Guid guid)
         {
-            var existingUser = await _userRepository.GetUser(guid);
-            if (existingUser is null) return null;
+            var incoming = new User
+            {
+                FirstName = dto.FirstName?.Trim(),
+                LastName = dto.LastName?.Trim(),
+                EmailAddress = dto.EmailAddress?.Trim().ToLower(),
+                Age = dto.Age ?? 0,
+                PhoneNumber = dto.PhoneNumber?.Trim(),
+                Gender = dto.Gender
+            };
 
-            if (!string.IsNullOrEmpty(user.FirstName))
-                existingUser.FirstName = user.FirstName;
-
-            if (!string.IsNullOrEmpty(user.LastName))
-                existingUser.LastName = user.LastName;
-
-            if (!string.IsNullOrEmpty(user.EmailAddress))
-                existingUser.EmailAddress = user.EmailAddress;
-
-            if (user.Age.HasValue)
-                existingUser.Age = user.Age.Value;
-
-            if (!string.IsNullOrEmpty(user.PhoneNumber))
-                existingUser.PhoneNumber = user.PhoneNumber;
-
-            if (user.Gender.HasValue)
-                existingUser.Gender = user.Gender.Value;
-            var updatedUser = await _userRepository.UpdateUser(existingUser, guid);
+            var updatedUser = await _userRepository.UpdateUser(incoming, guid);
             if (updatedUser is null) return null;
             return MapUserDto(updatedUser);
         }
@@ -217,12 +207,11 @@ namespace ShopService.Application.Service
         public async Task<ResendVerificationResponseDTO?> ResendVerificationAsync(string email)
         {
             var user = await _userRepository.GetByEmailAsync(email);
-            if (user is null)
-            {
-                return null;
-            }
+            if (user is null) return null;
+
+            if (user.IsEmailVerified) return null; 
+
             user.EmailVerificationToken = GenerateVerificationToken();
-            user.IsEmailVerified = false;
             user.EmailVerificationTokenExpiry = DateTime.UtcNow.AddHours(24);
             await _userRepository.SaveChanges();
             return new ResendVerificationResponseDTO
