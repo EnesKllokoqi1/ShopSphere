@@ -34,8 +34,8 @@ namespace ShopService.Application.Service
             {
                 Id = cartItem.Id,
                 ProductId=cartItem.ProductId,
-                ProductName=cartItem.Product.Name,
-                Quantity=cartItem.Quantity,
+                ProductName = cartItem.Product?.Name ?? string.Empty,
+                Quantity =cartItem.Quantity,
                 UnitPrice=cartItem.UnitPrice,
                 CreatedAt=cartItem.CreatedAt,
                 UpdatedAt=cartItem.UpdatedAt,
@@ -70,7 +70,7 @@ namespace ShopService.Application.Service
             return MapCartResponseDTO(result);
         }
 
-        private CartResponseDTO? MapCartResponseDTO(Cart cart)
+        private CartResponseDTO MapCartResponseDTO(Cart cart)
         {
             return new CartResponseDTO
             {

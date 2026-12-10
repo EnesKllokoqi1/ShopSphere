@@ -179,8 +179,8 @@ namespace ShopService.API.Controllers
         [Authorize]
         [HttpGet("items")]
         public async Task<ActionResult<IEnumerable<CartItemResponseDTO>?>> GetAllCartItems(
-            [FromQuery] int pageNumber,
-            [FromQuery] int pageSize)
+            [FromQuery] int pageNumber=1,
+            [FromQuery] int pageSize=10)
         {
             var userId = GetCurrentUserId();
             if (userId is null) return Unauthorized();
@@ -201,7 +201,7 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult<CartResponseDTO?>> GetMyCart()
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return Unauthorized(new { Message = "Authentication is required." });
 
             var myCart = await _cartService.GetUsersCart(userId.Value);
             if (myCart is null)
