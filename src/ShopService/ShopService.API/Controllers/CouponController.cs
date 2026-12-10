@@ -50,12 +50,7 @@ namespace ShopService.API.Controllers
             var coupon = await _couponService.UpdateCouponAsync(updateCouponDTO,couponId);
             if (coupon is null)
             {
-                return NotFound(new
-                {
-                    Status = "Error",
-                    Message = "Coupon not found or coupon code already exists",
-                    TimeStamp = DateTime.UtcNow
-                });
+                return Conflict(new { Message = "Coupon could not be updated. It may not exist or the code is already taken." });
             }
             return Ok(new
             {
@@ -72,10 +67,10 @@ namespace ShopService.API.Controllers
             var result = await _couponService.DeleteCouponAsync(couponId);
             if (!result)
             {
-                return NotFound(new
+                return Conflict(new
                 {
                     Status = "Error",
-                    Message = "Coupon has not been found",
+                    Message = "Coupon could not be deleted. It may not exist or is in use by existing orders.",
                     TimeStamp = DateTime.UtcNow
                 });
             }
@@ -148,7 +143,7 @@ namespace ShopService.API.Controllers
         }
         [AllowAnonymous]
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetAllCouponsAsync([FromQuery] int pageNumber, [FromQuery] int pageSize)
+        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetAllCouponsAsync([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
         {
             var coupons = await _couponService.GetAllCouponsAsync(pageNumber, pageSize);
             return Ok(new
@@ -166,7 +161,7 @@ namespace ShopService.API.Controllers
         }
         [AllowAnonymous]
         [HttpGet("by-product/{productId:guid}")]
-        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetCouponsLinkedToProduct([FromRoute] Guid productId, [FromQuery] int pageNumber, [FromQuery] int pageSize)
+        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetCouponsLinkedToProduct([FromRoute] Guid productId, [FromQuery] int pageNumber=1, [FromQuery] int pageSize=10)
         {
            var couponsLinkedToProduct=  await _couponService.GetCouponsLinkedToProduct(productId, pageNumber, pageSize);
             return Ok(new
@@ -232,7 +227,7 @@ namespace ShopService.API.Controllers
                 return NotFound(new
                 {
                     Status = "Error",
-                    Message = "Coupon or product has not been found",
+                    Message = "Coupon or product was not found, or the product is not linked to this coupon.",
                     TimeStamp = DateTime.UtcNow
                 });
             }

@@ -30,16 +30,8 @@ namespace ShopService.Application.Service
         {
             var result = MapCouponCreateDto(createCouponDTO);
             var coupon = await _couponRepository.CreateCouponAsync(result);
-            if (coupon is null)
-            {
-                return null;
-            }
-            var createdCoupon = await _couponRepository.GetCouponByIdAsync(coupon.Id);
-            if (createdCoupon is null)
-            {
-                return null;
-            }
-            return MapCouponToResponseDto(createdCoupon);
+            if (coupon is null) return null;
+            return MapCouponToResponseDto(coupon);
         }
 
         public async Task<bool> DecrementUsedCountAsync(Guid couponId)
@@ -114,13 +106,6 @@ namespace ShopService.Application.Service
             if (existing is null)
                 return null;
             var newCode = updateCouponDTO.Code?.Trim().ToUpperInvariant();
-
-            if (!string.IsNullOrWhiteSpace(newCode)
-            && newCode != existing.Code
-            && await _couponRepository.CodeExistsAsync(newCode))
-            {
-                return null;
-            }
             var updated = new Coupon
             {
                 Code = newCode ?? existing.Code,
@@ -145,7 +130,7 @@ namespace ShopService.Application.Service
 
             return new Coupon
             {
-                Code = couponDTO.Code.Trim(),
+                Code = couponDTO.Code.Trim().ToUpperInvariant(),
                 Name = couponDTO.Name.Trim(),
                 Description = couponDTO.Description?.Trim(),
                 DiscountType = couponDTO.DiscountType,
