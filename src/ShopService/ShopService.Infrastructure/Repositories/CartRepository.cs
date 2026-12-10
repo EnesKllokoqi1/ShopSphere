@@ -22,31 +22,34 @@ namespace ShopService.Infrastructure.Repositories
         }
         public async Task<CartItem?> AddCartItemToCart(CartItem cartItem, Guid userId)
         {
-            var cart = await _appDbContext.Carts
-      .FirstOrDefaultAsync(c => c.UserId == userId);
-            if (cart is null) return null;
+            var cart = await _appDbContext.Carts.FirstOrDefaultAsync(c => c.UserId == userId);
+            if (cart is null) return null; 
+
             cartItem.CartId = cart.Id;
-            var cartExists = await _appDbContext.Carts
-        .AnyAsync(c => c.Id == cartItem.CartId && c.UserId == userId);
-            if (!cartExists) return null;
+
             var existing = await _appDbContext.CartItems
-        .Include(e => e.Product)
-        .FirstOrDefaultAsync(e => e.CartId == cartItem.CartId
-                               && e.ProductId == cartItem.ProductId);
+                .Include(e => e.Product)
+                .FirstOrDefaultAsync(e => e.CartId == cart.Id && e.ProductId == cartItem.ProductId);
+
             if (existing is not null)
             {
-                var totalRequested = existing.Quantity + cartItem.Quantity;
+                var affected = await _appDbContext.CartItems
+         .Where(ci => ci.Id == existing.Id
+                   && ci.Product.StockQuantity >= ci.Quantity + cartItem.Quantity)
+         .ExecuteUpdateAsync(s => s
+             .SetProperty(ci => ci.Quantity, ci => ci.Quantity + cartItem.Quantity)
+             .SetProperty(ci => ci.UnitPrice, ci => ci.Product.Price)
+             .SetProperty(ci => ci.UpdatedAt, DateTime.UtcNow));
 
-                if (existing.Product.StockQuantity < totalRequested)
-                    return null;
-
-                existing.Quantity = totalRequested;
-                await _appDbContext.SaveChangesAsync();
-                return existing;
+                if (affected == 0) return null;
+                return await _appDbContext.CartItems
+                    .Include(ci => ci.Product)
+                    .FirstOrDefaultAsync(ci => ci.Id == existing.Id);
             }
+
             var product = await _appDbContext.Products.FindAsync(cartItem.ProductId);
-            if (product is null || product.StockQuantity < cartItem.Quantity)
-                return null;
+            if (product is null || product.StockQuantity < cartItem.Quantity) return null;
+
             cartItem.Product = product;
             cartItem.UnitPrice = product.Price;
             _appDbContext.CartItems.Add(cartItem);
@@ -106,12 +109,13 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<IEnumerable<CartItemResponseDTO>> GetAllCartItems(Guid userId,int pageNumber = 1, int pageSize = 10)
         {
-         return await _appDbContext.CartItems
-        .Include(e=>e.Product)
+           return await _appDbContext.CartItems
+        .AsNoTracking()
         .Where(e => e.Cart.UserId == userId)
         .OrderBy(e => e.CreatedAt)
+        .ThenBy(e => e.Id)
         .Skip((pageNumber - 1) * pageSize)
-        .Take(pageSize)     
+        .Take(pageSize)
         .Select(MapToCartItemResponseDTO())
         .ToListAsync();
 
@@ -126,8 +130,11 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<Cart?> GetUsersCart(Guid userId)
         {
-            var cart = await 
-                _appDbContext.Carts.Include(e=>e.Items).ThenInclude(e=>e.Product).FirstOrDefaultAsync(e =>e.UserId==userId);
+            var cart = await _appDbContext.Carts
+            .AsNoTracking()
+            .Include(e => e.Items)
+            .ThenInclude(e => e.Product)
+            .FirstOrDefaultAsync(e => e.UserId == userId);
             return cart;
         }
 
@@ -142,16 +149,20 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<CartItem?> UpdateCartItem(CartItem updatedCartItem, Guid cartItemId,Guid userId)
         {
-            var cartItem = await _appDbContext.CartItems
-            .Include(e => e.Product)
-            .FirstOrDefaultAsync(e => e.Id == cartItemId && e.Cart.UserId == userId);
-            if (cartItem is null || cartItem.Product is null) return null;
-            if (updatedCartItem.Quantity <= 0 ||
-                updatedCartItem.Quantity > cartItem.Product.StockQuantity)
-                return null;
-            cartItem.Quantity = updatedCartItem.Quantity;
-            await _appDbContext.SaveChangesAsync();
-            return cartItem;
+            var affected = await _appDbContext.CartItems
+    .Where(ci => ci.Id == cartItemId
+              && ci.Cart.UserId == userId
+              && updatedCartItem.Quantity > 0
+              && ci.Product.StockQuantity >= updatedCartItem.Quantity)
+    .ExecuteUpdateAsync(s => s
+        .SetProperty(ci => ci.Quantity, updatedCartItem.Quantity)
+        .SetProperty(ci => ci.UpdatedAt, DateTime.UtcNow));
+
+            if (affected == 0) return null;
+
+            return await _appDbContext.CartItems
+                .Include(ci => ci.Product)
+                .FirstOrDefaultAsync(ci => ci.Id == cartItemId);
         }
         private static Expression<Func<CartItem, CartItemResponseDTO>> MapToCartItemResponseDTO()
         {
