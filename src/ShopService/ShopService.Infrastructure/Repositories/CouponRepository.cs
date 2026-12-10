@@ -52,23 +52,25 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<bool> DecrementUsedCountAsync(Guid couponId)
         {
-            var coupon = await GetCouponByIdAsync(couponId);
-            if (coupon is null || coupon.UsedCount <= 0)
-            {
-                return false;
-            }
-            coupon.UsedCount--;
-            await _appDbContext.SaveChangesAsync();
-            return true;
+            var affected = await _appDbContext.Coupons
+      .Where(c => c.Id == couponId && c.UsedCount > 0)
+      .ExecuteUpdateAsync(s => s
+          .SetProperty(c => c.UsedCount, c => c.UsedCount - 1)
+          .SetProperty(c => c.UpdatedAt, DateTime.UtcNow));
+
+            return affected > 0;
         }
 
         public async Task<bool> DeleteCouponAsync(Guid couponId)
         {
-            var result = await GetCouponByIdAsync(couponId);
-            if (result is null)
-            {
-                return false;
-            }
+            var result = await _appDbContext.Coupons
+          .FirstOrDefaultAsync(c => c.Id == couponId);
+            if (result is null) return false;
+
+            bool hasOrders = await _appDbContext.Orders
+                .AnyAsync(o => o.CouponId == couponId);
+            if (hasOrders) return false;
+
             _appDbContext.Coupons.Remove(result);
             await _appDbContext.SaveChangesAsync();
             return true;
@@ -81,6 +83,7 @@ namespace ShopService.Infrastructure.Repositories
                 .AsNoTracking()
                 .Where(c=>c.IsActive==true)
                 .OrderByDescending(e => e.CreatedAt)
+                .ThenBy(e => e.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .Select(MapToCouponResponseDTO())
@@ -109,6 +112,7 @@ namespace ShopService.Infrastructure.Repositories
         .AsNoTracking()
         .Where(c => c.products.Any(p => p.Id == productId) && c.IsActive==true)
         .OrderByDescending(c => c.CreatedAt)
+        .ThenBy(c => c.Id)
         .Skip((pageNumber - 1) * pageSize)
         .Take(pageSize)
         .Select(MapToCouponResponseDTO())
@@ -122,6 +126,7 @@ namespace ShopService.Infrastructure.Repositories
         .AsNoTracking()
         .Where(e => e.Coupons.Any(c => c.Id == couponId && c.IsActive==true))
         .OrderByDescending(c => c.CreatedAt)
+        .ThenBy(e=>e.Id)
         .Skip((pageNumber - 1) * pageSize)
         .Take(pageSize)
         .Select(MapToProductSummaryDTO())
@@ -155,30 +160,30 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<bool> TryIncrementUsedCountAsync(Guid couponId)
         {
-            var coupon = await GetCouponByIdAsync(couponId);
-            if (coupon is null)
-            {
-                return false;
-            }
-            if (coupon.MaxUses.HasValue && coupon.UsedCount >= coupon.MaxUses.Value)
-            {
-                return false; 
-            }
-            coupon.UsedCount++;
-            await _appDbContext.SaveChangesAsync();
-            return true;
+            var affected = await _appDbContext.Coupons
+        .Where(c => c.Id == couponId
+                 && (!c.MaxUses.HasValue || c.UsedCount < c.MaxUses.Value))
+        .ExecuteUpdateAsync(s => s
+            .SetProperty(c => c.UsedCount, c => c.UsedCount + 1)
+            .SetProperty(c => c.UpdatedAt, DateTime.UtcNow));
+
+            return affected > 0;
         }
 
         public async Task<Coupon?> UpdateCouponAsync(Coupon updatedCoupon, Guid couponId)
         {
             var existing = await GetCouponByIdAsync(couponId);
+            if (existing is null) return null;
 
-            if (existing is null)
+            var newCode = updatedCoupon.Code.Trim().ToUpperInvariant();
+            if (newCode != existing.Code)
             {
-                return null;
+                bool exists = await _appDbContext.Coupons
+                    .AnyAsync(c => c.Id != couponId && c.Code == newCode);
+                if (exists) return null;
             }
 
-            existing.Code = updatedCoupon.Code.Trim().ToUpperInvariant();
+            existing.Code = newCode;
             existing.Name = updatedCoupon.Name;
             existing.Description = updatedCoupon.Description;
             existing.DiscountType = updatedCoupon.DiscountType;
@@ -193,7 +198,7 @@ namespace ShopService.Infrastructure.Repositories
             existing.UpdatedAt = DateTime.UtcNow;
 
             await _appDbContext.SaveChangesAsync();
-            return existing;        
+            return existing;
         }
         private static Expression<Func<Coupon, CouponResponseDTO>> MapToCouponResponseDTO()
         {
