@@ -126,7 +126,7 @@ namespace ShopService.Infrastructure.Repositories
         .AsNoTracking()
         .Where(e => e.Coupons.Any(c => c.Id == couponId && c.IsActive==true))
         .OrderByDescending(c => c.CreatedAt)
-        .ThenBy(e=>e.Id)
+        .ThenBy(c=>c.Id)
         .Skip((pageNumber - 1) * pageSize)
         .Take(pageSize)
         .Select(MapToProductSummaryDTO())
