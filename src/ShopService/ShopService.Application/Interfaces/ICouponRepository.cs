@@ -16,6 +16,7 @@ namespace ShopService.Application.Interfaces
         Task<bool> CodeExistsAsync(string code);
         Task<Coupon?> UpdateCouponAsync(Coupon updatedCoupon, Guid couponId);
         Task<bool> DeleteCouponAsync(Guid couponId);
+        Task<Coupon?> GetCouponByIdNoTrackingAsync(Guid couponId);
         Task<IEnumerable<CouponResponseDTO>?> GetAllCouponsAsync(int pageNumber,int pageSize);
         Task<IEnumerable<CouponResponseDTO>?> GetCouponsLinkedToProduct(Guid productId,int pageNumber, int pageSize);
         Task<IEnumerable<ProductSummaryDTO?>> GetProductsLinkedToCoupon(Guid couponId, int pageNumber, int pageSize);

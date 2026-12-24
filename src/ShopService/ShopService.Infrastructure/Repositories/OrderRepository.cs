@@ -1,8 +1,6 @@
-using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using ShopService.Application.DTOs.OrderDTOs;
-using ShopService.Application.DTOs.ReviewDTOs;
 using ShopService.Application.Interfaces;
 using ShopService.Domain.Entities;
 using ShopService.Domain.Enums;
@@ -10,10 +8,8 @@ using ShopService.Infrastructure.Data;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Diagnostics;
 using System.Linq;
 using System.Linq.Expressions;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace ShopService.Infrastructure.Repositories
@@ -22,11 +18,13 @@ namespace ShopService.Infrastructure.Repositories
     {
         private readonly AppDbContext _appDbContext;
         private readonly ICouponRepository _couponRepository;
+
         public OrderRepository(AppDbContext appDbContext, ICouponRepository couponRepository)
         {
             _appDbContext = appDbContext;
             _couponRepository = couponRepository;
         }
+
         public async Task<Order?> CancelOrderAsync(Guid orderId, string? reason = null)
         {
             await using var transaction = await _appDbContext.Database
@@ -37,15 +35,11 @@ namespace ShopService.Infrastructure.Repositories
                 var order = await GetOrderByIdAsync(orderId);
 
                 if (order is null)
-                {
                     return null;
-                }
 
                 if (order.OrderStatus != OrderStatus.Pending &&
                     order.OrderStatus != OrderStatus.Confirmed)
-                {
                     return null;
-                }
 
                 order.Notes = !string.IsNullOrEmpty(reason)
                     ? $"Cancelled: {reason}"
@@ -72,7 +66,7 @@ namespace ShopService.Infrastructure.Repositories
                     product.StockQuantity += item.Quantity;
                 }
 
-                if (order.CouponId != Guid.Empty)
+                if (order.CouponId.HasValue)
                 {
                     await _couponRepository.DecrementUsedCountAsync(order.CouponId.Value);
                 }
@@ -95,23 +89,20 @@ namespace ShopService.Infrastructure.Repositories
         {
             var order = await GetOrderByIdAsync(orderId);
             if (order is null) return null;
-            if (order.OrderStatus != OrderStatus.Pending)
-            {
-                return null;
-            }
+            if (order.OrderStatus != OrderStatus.Pending) return null;
+
             order.OrderStatus = OrderStatus.Confirmed;
             await _appDbContext.SaveChangesAsync();
             return order;
-
         }
 
         public async Task<bool> DeleteOrderAsync(Guid orderId)
         {
-            var order = await GetOrderByIdAsync(orderId);
-            if (order is null)
-            {
-                return false;
-            }
+            var order = await _appDbContext.Orders
+                .FirstOrDefaultAsync(o => o.Id == orderId);
+
+            if (order is null) return false;
+
             _appDbContext.Orders.Remove(order);
             await _appDbContext.SaveChangesAsync();
             return true;
@@ -122,29 +113,30 @@ namespace ShopService.Infrastructure.Repositories
             var order = await GetOrderByIdAsync(orderId);
             if (order is null) return null;
             if (order.OrderStatus != OrderStatus.Shipped) return null;
+
             if (!string.IsNullOrEmpty(deliveryNotes))
-            {
                 order.Notes = deliveryNotes;
-            }
+
             order.OrderStatus = OrderStatus.Delivered;
             await _appDbContext.SaveChangesAsync();
             return order;
-
         }
 
-        public async Task<IEnumerable<OrderResponseDTO>> GetAllAsync(int pageNumber=1, int pageSize=10)
+        public async Task<IEnumerable<OrderResponseDTO>> GetAllAsync(int pageNumber = 1, int pageSize = 10)
         {
+            pageNumber = Math.Max(1, pageNumber);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
             return await _appDbContext.Orders
                 .AsNoTracking()
-                  .Include(o => o.User)
-                  .Include(o => o.OrderItems)
-                  .ThenInclude(i => i.Product)
-                  .OrderBy(e => e.CreatedAt)
-                  .Skip((pageNumber - 1) * pageSize)
-                  .Take(pageSize)
-                  .Select(MapToOrderResponseDTO())
-                  .ToListAsync();
+                .OrderBy(e => e.CreatedAt)
+                .ThenBy(e => e.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .Select(MapToOrderResponseDTO())
+                .ToListAsync();
         }
+
         private static Expression<Func<Order, OrderResponseDTO>> MapToOrderResponseDTO()
         {
             return order => new OrderResponseDTO
@@ -167,101 +159,94 @@ namespace ShopService.Infrastructure.Repositories
                 TrackingNumber = order.TrackingNumber,
                 Notes = order.Notes,
                 OrderItems = order.OrderItems
-           .Select(item => new OrderItemResponseDTO
-           {
-               Id = item.Id,
-               ProductId = item.ProductId,
-               ProductName = item.Product != null ? item.Product.Name : string.Empty,
-               Quantity = item.Quantity,
-               UnitPrice = item.UnitPrice,
-               Subtotal = item.Quantity * item.UnitPrice
-           })
+                    .Select(item => new OrderItemResponseDTO
+                    {
+                        Id = item.Id,
+                        ProductId = item.ProductId,
+                        ProductName =item.ProductName,
+                        Quantity = item.Quantity,
+                        UnitPrice = item.UnitPrice,
+                        Subtotal = item.TotalPrice
+                    })
             };
-
         }
 
         public async Task<Order?> GetOrderByIdAsync(Guid orderId)
         {
             return await _appDbContext.Orders
-                   .Include(o => o.User)
-                   .Include(o => o.OrderItems)
-                   .ThenInclude(i => i.Product).FirstOrDefaultAsync(o => o.Id == orderId);
+                .Include(o => o.User)
+                .Include(o => o.OrderItems)
+                .ThenInclude(i => i.Product)
+                .FirstOrDefaultAsync(o => o.Id == orderId);
         }
 
         public async Task<int> GetOrderCountByDateRangeAsync(DateTime startDate, DateTime endDate)
         {
-            var count = await _appDbContext.Orders
-            .CountAsync(o => o.CreatedAt >= startDate && o.CreatedAt < endDate);
-            return count;
+            return await _appDbContext.Orders
+                .CountAsync(o => o.CreatedAt >= startDate && o.CreatedAt < endDate);
         }
 
         public async Task<int> GetOrderCountByStatusAsync(OrderStatus status)
         {
-            var count = await _appDbContext.Orders
-             .CountAsync(o => o.OrderStatus == status);
-            return count;
+            return await _appDbContext.Orders
+                .CountAsync(o => o.OrderStatus == status);
         }
 
         public async Task<int> GetOrderCountByUserAsync(Guid userId)
         {
-            var count = await _appDbContext.Orders
-              .CountAsync(o => o.UserId == userId);
-            return count;
+            return await _appDbContext.Orders
+                .CountAsync(o => o.UserId == userId);
         }
 
         public async Task<IEnumerable<OrderResponseDTO>> GetOrdersByDateRangeAsync(DateTime startDate, DateTime endDate)
         {
-            var orders = await _appDbContext.Orders
-                 .AsNoTracking()
-                 .Include(o => o.User)
-                 .Include(o => o.OrderItems)
-                 .ThenInclude(p => p.Product)
-                 .Where(e => e.CreatedAt >= startDate && e.CreatedAt < endDate)
-                 .Select(MapToOrderResponseDTO())
-                 .ToListAsync();
-            return orders;
+            return await _appDbContext.Orders
+                .AsNoTracking()
+                .Where(e => e.CreatedAt >= startDate && e.CreatedAt < endDate)
+                .OrderBy(e => e.CreatedAt)
+                .ThenBy(e => e.Id)
+                .Select(MapToOrderResponseDTO())
+                .ToListAsync();
         }
 
         public async Task<IEnumerable<OrderResponseDTO>> GetOrdersByStatusAsync(OrderStatus status, int pageNumber, int pageSize)
         {
-            var orders = await _appDbContext.Orders
+            pageNumber = Math.Max(1, pageNumber);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            return await _appDbContext.Orders
                 .AsNoTracking()
-                .Include(o => o.User)
-                .Include(o => o.OrderItems)
-                .ThenInclude(p => p.Product)
                 .Where(o => o.OrderStatus == status)
                 .OrderBy(o => o.CreatedAt)
+                .ThenBy(o => o.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .Select(MapToOrderResponseDTO())
                 .ToListAsync();
-            return orders;
         }
 
         public async Task<IEnumerable<OrderResponseDTO>> GetOrdersByUserIdAsync(Guid userId, int pageNumber, int pageSize)
         {
-            var orders = await _appDbContext.Orders
-               .AsNoTracking()
-               .Include(o => o.User)
-               .Include(o => o.OrderItems)
-               .ThenInclude(p => p.Product)
-               .Where(e => e.UserId == userId)
-               .OrderBy(o => o.CreatedAt)
-               .Skip((pageNumber - 1) * pageSize)
-               .Take(pageSize)
-               .Select(MapToOrderResponseDTO())
-               .ToListAsync();
-            return orders;
+            pageNumber = Math.Max(1, pageNumber);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            return await _appDbContext.Orders
+                .AsNoTracking()
+                .Where(e => e.UserId == userId)
+                .OrderBy(o => o.CreatedAt)
+                .ThenBy(o => o.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .Select(MapToOrderResponseDTO())
+                .ToListAsync();
         }
 
         public async Task<OrderStatus?> GetOrderStatusAsync(Guid orderId)
         {
-            var order = await GetOrderByIdAsync(orderId);
-            if (order is null)
-            {
-                return null;
-            }
-            return order.OrderStatus;
+            return await _appDbContext.Orders
+                .Where(o => o.Id == orderId)
+                .Select(o => (OrderStatus?)o.OrderStatus)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<int> GetTotalOrderCountAsync()
@@ -272,22 +257,19 @@ namespace ShopService.Infrastructure.Repositories
         public async Task<decimal?> GetTotalSpentByUserAsync(Guid userId)
         {
             var total = await _appDbContext.Orders
-                       .Where(o => o.UserId == userId)
-                       .SumAsync(o => (decimal?)o.TotalAmount);
-            return total;
+                .Where(o => o.UserId == userId)
+                .SumAsync(o => (decimal?)o.TotalAmount);
+
+            return total ?? 0m;
         }
 
-        public async Task<Order> MakeOrderAsync(Order order, int attempt = 1)
+        public async Task<Order> MakeOrderAsync(Order order, int? attempt = 1)
         {
             if (attempt > 5)
-            {
                 throw new InvalidOperationException("Could not generate a unique order number after several tries.");
-            }
 
             if (order.OrderItems.Any(x => !x.ProductId.HasValue))
-            {
                 throw new InvalidOperationException("Product Id has no value");
-            }
 
             var productIds = order.OrderItems
                 .Select(x => x.ProductId!.Value)
@@ -302,29 +284,57 @@ namespace ShopService.Infrastructure.Repositories
                 var products = await _appDbContext.Products
                     .Where(p => productIds.Contains(p.Id))
                     .ToDictionaryAsync(p => p.Id);
+
                 foreach (var item in order.OrderItems)
                 {
                     if (!products.TryGetValue(item.ProductId!.Value, out var product))
-                    {
                         throw new InvalidOperationException("No such product with this Id");
-                    }
                     if (product.StockQuantity < item.Quantity)
-                    {
                         throw new InvalidOperationException("Product has run out of stocks");
-                    }
-                }
-                foreach (var item in order.OrderItems)
-                {
-                    products[item.ProductId!.Value].StockQuantity -= item.Quantity;
+                    item.UnitPrice = product.Price;
+                    item.TotalPrice = item.Quantity * item.UnitPrice;
+                    item.ProductName = product.Name;
                 }
 
-                if (order.CouponId != Guid.Empty)
+                foreach (var item in order.OrderItems)
+                    products[item.ProductId!.Value].StockQuantity -= item.Quantity;
+
+                var subtotal = order.OrderItems.Sum(i => i.Quantity * i.UnitPrice);
+
+                if (order.CouponId.HasValue)
                 {
+                    var coupon = await _couponRepository.GetCouponByIdNoTrackingAsync(order.CouponId.Value);
+                    if (coupon is null || !coupon.IsActive)
+                        throw new InvalidOperationException("Invalid coupon.");
+
+                    var now = DateTime.UtcNow;
+                    if (now < coupon.StartDate || (coupon.EndDate.HasValue && now > coupon.EndDate.Value))
+                        throw new InvalidOperationException("Coupon is not valid at this time.");
+                    if (coupon.MinOrderAmount.HasValue && subtotal < coupon.MinOrderAmount.Value)
+                        throw new InvalidOperationException("Order total is too low for this coupon.");
+
+                    if (coupon.MaxUsesPerUser.HasValue && order.UserId.HasValue)
+                    {
+                        var used = await _couponRepository.GetUserUsageCountAsync(order.CouponId.Value, order.UserId.Value);
+                        if (used >= coupon.MaxUsesPerUser.Value)
+                            throw new InvalidOperationException("You have already used this coupon the maximum number of times.");
+                    }
+
+                    var discount = coupon.DiscountType == DiscountType.Percentage
+                        ? subtotal * coupon.DiscountValue / 100
+                        : coupon.DiscountValue;
+                    if (coupon.MaxDiscountAmount.HasValue)
+                        discount = Math.Min(discount, coupon.MaxDiscountAmount.Value);
+
+                    order.TotalAmount = Math.Max(0, subtotal - discount);
+
                     var incremented = await _couponRepository.TryIncrementUsedCountAsync(order.CouponId.Value);
                     if (!incremented)
-                    {
                         throw new InvalidOperationException("Coupon is invalid or has reached its usage limit");
-                    }
+                }
+                else
+                {
+                    order.TotalAmount = subtotal;
                 }
 
                 order.OrderNumber = await GenerateOrderNumberAsync();
@@ -332,13 +342,23 @@ namespace ShopService.Infrastructure.Repositories
 
                 await _appDbContext.SaveChangesAsync();
                 await transaction.CommitAsync();
-
                 return order;
             }
             catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex) || IsSerializationFailure(ex))
             {
                 await transaction.RollbackAsync();
+
                 _appDbContext.Entry(order).State = EntityState.Detached;
+                foreach (var item in order.OrderItems)
+                    _appDbContext.Entry(item).State = EntityState.Detached;
+
+                foreach (var entry in _appDbContext.ChangeTracker.Entries<Product>()
+                             .Where(e => e.State == EntityState.Modified)
+                             .ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+
                 return await MakeOrderAsync(order, attempt + 1);
             }
             catch
@@ -347,70 +367,66 @@ namespace ShopService.Infrastructure.Repositories
                 throw;
             }
         }
+
         private static bool IsSerializationFailure(DbUpdateException ex)
         {
             return ex.InnerException is PostgresException pgEx && pgEx.SqlState == "40001";
         }
+
         private static bool IsUniqueConstraintViolation(DbUpdateException ex)
         {
-            return ex.InnerException is PostgresException pgEx && pgEx.SqlState == "23505";
+            return ex.InnerException is PostgresException pgEx
+         && pgEx.SqlState == "23505"
+         && pgEx.ConstraintName == "IX_Orders_OrderNumber";
         }
+
         public async Task<string> GenerateOrderNumberAsync()
         {
             var today = DateTime.UtcNow.ToString("yyyyMMdd");
             var prefix = $"ORD-{today}";
 
-            var count = await _appDbContext.Orders
-                .CountAsync(o => o.OrderNumber.StartsWith(prefix));
+            var maxNumber = await _appDbContext.Orders
+                .Where(o => o.OrderNumber.StartsWith(prefix))
+                .OrderByDescending(o => o.OrderNumber)
+                .Select(o => o.OrderNumber)
+                .FirstOrDefaultAsync();
 
-            var sequence = count + 1;
-            return $"{prefix}-{sequence:D4}";
+            var nextSequence = 1;
+            if (maxNumber is not null)
+            {
+                var suffix = maxNumber.Substring(prefix.Length + 1);
+                if (int.TryParse(suffix, out var parsed))
+                    nextSequence = parsed + 1;
+            }
+
+            return $"{prefix}-{nextSequence:D4}";
         }
 
         public async Task<Order?> ProcessOrderAsync(Guid orderId, string? notes = null)
         {
             var order = await GetOrderByIdAsync(orderId);
-            if (order is null)
-            {
-                return null;
-            }
-
-            if (order.OrderStatus != OrderStatus.Confirmed)
-            {
-                return null;
-            }
+            if (order is null) return null;
+            if (order.OrderStatus != OrderStatus.Confirmed) return null;
 
             order.OrderStatus = OrderStatus.Processing;
-
             if (!string.IsNullOrWhiteSpace(notes))
-            {
                 order.Notes = notes;
-            }
-            await _appDbContext.SaveChangesAsync();
 
+            await _appDbContext.SaveChangesAsync();
             return order;
         }
 
         public async Task<Order?> ReturnOrderAsync(Guid orderId, string reason)
         {
             await using var transaction = await _appDbContext.Database
-         .BeginTransactionAsync(IsolationLevel.Serializable);
+                .BeginTransactionAsync(IsolationLevel.Serializable);
 
             try
             {
                 var order = await GetOrderByIdAsync(orderId);
-                if (order is null)
-                {
-                    return null;
-                }
-                if (order.OrderStatus != OrderStatus.Delivered)
-                {
-                    return null;
-                }
-                if (string.IsNullOrWhiteSpace(reason))
-                {
-                    return null;
-                }
+                if (order is null) return null;
+                if (order.OrderStatus != OrderStatus.Delivered) return null;
+                if (string.IsNullOrWhiteSpace(reason)) return null;
 
                 var productIds = order.OrderItems
                     .Where(x => x.ProductId.HasValue)
@@ -432,8 +448,15 @@ namespace ShopService.Infrastructure.Repositories
 
                     product.StockQuantity += item.Quantity;
                 }
+
+                if (order.CouponId.HasValue)
+                {
+                    await _couponRepository.DecrementUsedCountAsync(order.CouponId.Value);
+                }
+
                 order.OrderStatus = OrderStatus.Returned;
                 order.Notes = $"Returned: {reason}";
+
                 await _appDbContext.SaveChangesAsync();
                 await transaction.CommitAsync();
 
@@ -449,45 +472,39 @@ namespace ShopService.Infrastructure.Repositories
         public async Task<Order?> ShipOrderAsync(Guid orderId, string trackingNumber, string? notes = null)
         {
             var order = await GetOrderByIdAsync(orderId);
-            if (order is null)
-            {
-                return null;
-            }
+            if (order is null) return null;
             if (order.OrderStatus != OrderStatus.Processing) return null;
+
             if (!string.IsNullOrEmpty(notes))
-            {
                 order.Notes = notes;
-            }
+
             order.TrackingNumber = trackingNumber;
             order.OrderStatus = OrderStatus.Shipped;
             await _appDbContext.SaveChangesAsync();
             return order;
-
         }
 
         public async Task<Order?> UpdateOrderAsync(Order updatedOrder, Guid orderId)
         {
             var order = await GetOrderByIdAsync(orderId);
-            if (order is null)
-            {
-                return null;
-            }
+            if (order is null) return null;
+
             order.ShippingAddress = updatedOrder.ShippingAddress;
             order.ShippingMethod = updatedOrder.ShippingMethod;
             order.BillingAddress = updatedOrder.BillingAddress;
-            order.TrackingNumber = updatedOrder.TrackingNumber;
             order.Notes = updatedOrder.Notes;
+
             await _appDbContext.SaveChangesAsync();
             return order;
         }
 
         public async Task<bool> UpdatePaymentStatusAsync(Guid orderId, PaymentStatus status)
         {
-            var order = await GetOrderByIdAsync(orderId);
-            if (order is null)
-            {
-                return false;
-            }
+            var order = await _appDbContext.Orders
+                .FirstOrDefaultAsync(o => o.Id == orderId);
+
+            if (order is null) return false;
+
             order.PaymentStatus = status;
             await _appDbContext.SaveChangesAsync();
             return true;

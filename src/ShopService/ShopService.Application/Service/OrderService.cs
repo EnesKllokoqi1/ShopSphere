@@ -1,12 +1,10 @@
-﻿using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using ShopService.Application.DTOs.OrderDTOs;
+﻿using ShopService.Application.DTOs.OrderDTOs;
 using ShopService.Application.Interfaces;
 using ShopService.Domain.Entities;
 using ShopService.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace ShopService.Application.Service
@@ -15,30 +13,30 @@ namespace ShopService.Application.Service
     {
         private readonly ICouponRepository _couponRepository;
         private readonly IOrderRepository _orderRepository;
-        public OrderService(IOrderRepository orderRepository,ICouponRepository couponRepository)
+
+        public OrderService(IOrderRepository orderRepository, ICouponRepository couponRepository)
         {
             _orderRepository = orderRepository;
             _couponRepository = couponRepository;
         }
+
         public async Task<OrderResponseDTO?> CancelOrderAsync(Guid orderId, string? reason = null)
         {
             var result = await _orderRepository.CancelOrderAsync(orderId, reason);
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
+
             var cancelledOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (cancelledOrder is null) return null;
             return MapToOrderResponseDto(cancelledOrder);
         }
 
         public async Task<OrderResponseDTO?> ConfirmOrderAsync(Guid orderId)
         {
             var result = await _orderRepository.ConfirmOrderAsync(orderId);
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
+
             var confirmedOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (confirmedOrder is null) return null;
             return MapToOrderResponseDto(confirmedOrder);
         }
 
@@ -49,12 +47,11 @@ namespace ShopService.Application.Service
 
         public async Task<OrderResponseDTO?> DeliverOrderAsync(Guid orderId, OrderNotesDTO? deliveryNotes = null)
         {
-            var result = await _orderRepository.DeliverOrderAsync(orderId,deliveryNotes?.Notes);
-            if (result is null)
-            {
-                return null;
-            }
+            var result = await _orderRepository.DeliverOrderAsync(orderId, deliveryNotes?.Notes);
+            if (result is null) return null;
+
             var deliveredOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (deliveredOrder is null) return null;
             return MapToOrderResponseDto(deliveredOrder);
         }
 
@@ -62,68 +59,53 @@ namespace ShopService.Application.Service
         {
             pageNumber = Math.Max(1, pageNumber);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            var orders = await _orderRepository.GetAllAsync(pageNumber, pageSize);
-            return orders;
+            return await _orderRepository.GetAllAsync(pageNumber, pageSize);
         }
 
         public async Task<OrderResponseDTO?> GetOrderByIdAsync(Guid orderId)
         {
             var result = await _orderRepository.GetOrderByIdAsync(orderId);
-            if (result is null)
-            {
-                return null; 
-            }
-          return  MapToOrderResponseDto(result);
+            if (result is null) return null;
+            return MapToOrderResponseDto(result);
         }
 
         public async Task<int> GetOrderCountByDateRangeAsync(DateTime startDate, DateTime endDate)
         {
-            var orderCount = await _orderRepository.GetOrderCountByDateRangeAsync(startDate,endDate);
-            return orderCount;
+            return await _orderRepository.GetOrderCountByDateRangeAsync(startDate, endDate);
         }
 
         public async Task<int> GetOrderCountByStatusAsync(OrderStatus orderStatus)
         {
-            var orderCount = await _orderRepository.GetOrderCountByStatusAsync(orderStatus);
-            return orderCount;
+            return await _orderRepository.GetOrderCountByStatusAsync(orderStatus);
         }
 
         public async Task<int> GetOrderCountByUserAsync(Guid userId)
         {
-            var orderCount = await _orderRepository.GetOrderCountByUserAsync(userId);
-            return orderCount;
+            return await _orderRepository.GetOrderCountByUserAsync(userId);
         }
 
         public async Task<IEnumerable<OrderResponseDTO>> GetOrdersByDateRangeAsync(DateTime startDate, DateTime endDate)
         {
-            var prdersByDateRangeAsync = await _orderRepository.GetOrdersByDateRangeAsync(startDate,endDate);
-            return prdersByDateRangeAsync;
+            return await _orderRepository.GetOrdersByDateRangeAsync(startDate, endDate);
         }
 
         public async Task<IEnumerable<OrderResponseDTO>> GetOrdersByStatusAsync(OrderStatus orderStatus, int pageNumber, int pageSize)
         {
             pageNumber = Math.Max(1, pageNumber);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            var ordersByStatus = await _orderRepository.GetOrdersByStatusAsync(orderStatus, pageNumber, pageSize);
-            return ordersByStatus;
+            return await _orderRepository.GetOrdersByStatusAsync(orderStatus, pageNumber, pageSize);
         }
 
         public async Task<IEnumerable<OrderResponseDTO>> GetOrdersByUserIdAsync(Guid userId, int pageNumber, int pageSize)
         {
             pageNumber = Math.Max(1, pageNumber);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            var ordersByUserId = await _orderRepository.GetOrdersByUserIdAsync(userId, pageNumber, pageSize);
-            return ordersByUserId;
+            return await _orderRepository.GetOrdersByUserIdAsync(userId, pageNumber, pageSize);
         }
 
         public async Task<OrderStatus?> GetOrderStatusAsync(Guid orderId)
         {
-            var orderStatus = await _orderRepository.GetOrderStatusAsync(orderId);
-            if (orderStatus is null)
-            {
-                return null;
-            }
-            return orderStatus;
+            return await _orderRepository.GetOrderStatusAsync(orderId);
         }
 
         public async Task<int> GetTotalOrderCountAsync()
@@ -133,71 +115,56 @@ namespace ShopService.Application.Service
 
         public async Task<decimal?> GetTotalSpentByUserAsync(Guid userId)
         {
-            var result = await _orderRepository.GetTotalSpentByUserAsync(userId);
-            if (result is null)
-            {
-                return null;
-            }
-            return result;
+            return await _orderRepository.GetTotalSpentByUserAsync(userId);
         }
 
-        public async Task<OrderResponseDTO?> MakeOrderAsync(PlaceOrderDTO placeOrderDTO,Guid userId)
+        public async Task<OrderResponseDTO?> MakeOrderAsync(PlaceOrderDTO placeOrderDTO, Guid userId)
         {
             var order = MapToOrder(placeOrderDTO, userId);
-            var subtotal = order.OrderItems.Sum(i => i.Quantity * i.UnitPrice);
 
             if (!string.IsNullOrWhiteSpace(placeOrderDTO.CouponCode))
             {
-                var (success, error) = await ApplyCouponAsync(order, placeOrderDTO.CouponCode, subtotal);
-                if (!success)
-                {
-                    throw new InvalidOperationException(error);
-                }
+                var coupon = await _couponRepository.GetCouponByCodeAsync(
+                    placeOrderDTO.CouponCode.Trim().ToUpperInvariant());
+                if (coupon is null || !coupon.IsActive)
+                    throw new InvalidOperationException("Invalid coupon.");
+                order.CouponId = coupon.Id;
             }
-            else
-            {
-                order.TotalAmount = subtotal;
-            }
-            int attempt = 0;
-            var result = await _orderRepository.MakeOrderAsync(order,attempt);
+
+            var result = await _orderRepository.MakeOrderAsync(order, 1);
             var createdOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
             if (createdOrder is null)
-            {
                 throw new InvalidOperationException("Order was created but could not be retrieved.");
-            }
             return MapToOrderResponseDto(createdOrder);
         }
 
         public async Task<OrderResponseDTO?> ProcessOrderAsync(Guid orderId, OrderNotesDTO? notes = null)
         {
             var result = await _orderRepository.ProcessOrderAsync(orderId, notes?.Notes);
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
+
             var processedOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (processedOrder is null) return null;
             return MapToOrderResponseDto(processedOrder);
         }
 
         public async Task<OrderResponseDTO?> ReturnOrderAsync(Guid orderId, ReturnOrderDTO returnOrderDTO)
         {
             var result = await _orderRepository.ReturnOrderAsync(orderId, returnOrderDTO.Reason);
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
+
             var returnedOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (returnedOrder is null) return null;
             return MapToOrderResponseDto(returnedOrder);
         }
 
         public async Task<OrderResponseDTO?> ShipOrderAsync(Guid orderId, ShipOrderDTO shipOrderDTO)
         {
-            var result = await _orderRepository.ShipOrderAsync(orderId,shipOrderDTO.TrackingNumber,shipOrderDTO.Notes);
-            if (result is null)
-            {
-                return null;
-            }
+            var result = await _orderRepository.ShipOrderAsync(orderId, shipOrderDTO.TrackingNumber, shipOrderDTO.Notes);
+            if (result is null) return null;
+
             var shippedOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (shippedOrder is null) return null;
             return MapToOrderResponseDto(shippedOrder);
         }
 
@@ -208,28 +175,23 @@ namespace ShopService.Application.Service
                 ShippingMethod = updateOrderDTO.ShippingMethod ?? ShippingMethod.Standard,
                 ShippingAddress = updateOrderDTO.ShippingAddress,
                 BillingAddress = updateOrderDTO.BillingAddress,
-                TrackingNumber = updateOrderDTO.TrackingNumber,
                 Notes = updateOrderDTO.Notes,
                 UpdatedAt = DateTime.UtcNow
             };
+
             var result = await _orderRepository.UpdateOrderAsync(order, orderId);
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
+
             var updatedOrder = await _orderRepository.GetOrderByIdAsync(result.Id);
+            if (updatedOrder is null) return null;
             return MapToOrderResponseDto(updatedOrder);
         }
 
         public async Task<bool> UpdatePaymentStatusAsync(Guid orderId, UpdatePaymentStatusDTO paymentStatus)
         {
-            var result = await _orderRepository.UpdatePaymentStatusAsync(orderId, paymentStatus.Status);
-            if (!result)
-            {
-                return false;
-            }
-            return true;
+            return await _orderRepository.UpdatePaymentStatusAsync(orderId, paymentStatus.Status);
         }
+
         private Order MapToOrder(PlaceOrderDTO placeOrderDTO, Guid userId)
         {
             var order = new Order
@@ -258,6 +220,7 @@ namespace ShopService.Application.Service
 
             return order;
         }
+
         private OrderResponseDTO MapToOrderResponseDto(Order order)
         {
             return new OrderResponseDTO
@@ -265,7 +228,7 @@ namespace ShopService.Application.Service
                 Id = order.Id,
                 OrderNumber = order.OrderNumber,
                 UserId = order.UserId,
-                UserName = order.User.FirstName,
+                UserName = order.User != null ? order.User.FirstName : null,
                 OrderDate = order.OrderDate,
                 TotalAmount = order.TotalAmount,
                 OrderStatus = order.OrderStatus,
@@ -283,46 +246,12 @@ namespace ShopService.Application.Service
                 {
                     Id = item.Id,
                     ProductId = item.ProductId,
-                    ProductName = item.Product?.Name ?? string.Empty,
+                    ProductName = item.ProductName,
                     Quantity = item.Quantity,
                     UnitPrice = item.UnitPrice,
-                    Subtotal = item.Quantity * item.UnitPrice
+                    Subtotal = item.TotalPrice
                 }).ToList()
             };
-        }
-        private async Task<(bool Success, string? Error)> ApplyCouponAsync(Order order, string couponCode, decimal subtotal)
-        {
-            var coupon = await _couponRepository.GetCouponByCodeAsync(couponCode.Trim().ToUpperInvariant());
-
-            if (coupon is null || !coupon.IsActive)
-                return (false, "Invalid coupon.");
-
-            var now = DateTime.UtcNow;
-            if (now < coupon.StartDate || (coupon.EndDate.HasValue && now > coupon.EndDate.Value))
-                return (false, "Coupon is not valid at this time.");
-
-            if (coupon.MinOrderAmount.HasValue && subtotal < coupon.MinOrderAmount.Value)
-                return (false, "Order total is too low for this coupon.");
-
-            if (coupon.MaxUsesPerUser.HasValue && order.UserId.HasValue)
-            {
-                var used = await _couponRepository.GetUserUsageCountAsync(coupon.Id, order.UserId.Value);
-                if (used >= coupon.MaxUsesPerUser.Value)
-                    return (false, "You have already used this coupon the maximum number of times.");
-            }
-            if (coupon.MaxUses.HasValue && coupon.UsedCount >= coupon.MaxUses.Value)
-                return (false, "Coupon usage limit reached.");
-
-            var discount = coupon.DiscountType == DiscountType.Percentage
-                ? subtotal * coupon.DiscountValue / 100
-                : coupon.DiscountValue;
-
-            if (coupon.MaxDiscountAmount.HasValue)
-                discount = Math.Min(discount, coupon.MaxDiscountAmount.Value);
-
-            order.CouponId = coupon.Id;
-            order.TotalAmount = Math.Max(0, subtotal - discount);
-            return (true, null);
         }
     }
 }
