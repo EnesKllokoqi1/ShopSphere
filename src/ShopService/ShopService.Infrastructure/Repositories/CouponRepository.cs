@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ShopService.Application.DTOs.CouponDTOs;
 using ShopService.Application.Interfaces;
 using ShopService.Domain.Entities;
+using ShopService.Domain.Enums;
 using ShopService.Infrastructure.Data;
 using System;
 using System.Collections.Generic;
@@ -135,9 +136,12 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<int> GetUserUsageCountAsync(Guid couponId, Guid userId)
         {
-            return await _appDbContext
-                 .Orders
-                 .CountAsync(e => e.CouponId == couponId && e.UserId == userId);
+            return await _appDbContext.Orders
+     .CountAsync(e => e.CouponId == couponId
+                   && e.UserId == userId
+                   && e.OrderStatus != OrderStatus.Cancelled
+                   && e.OrderStatus != OrderStatus.Returned);
+
         }
 
         public async Task<bool> RemoveProductFromCouponAsync(Guid couponId, Guid productId)
@@ -233,6 +237,13 @@ namespace ShopService.Infrastructure.Repositories
                 Sku = product.Sku,
                 IsActive = product.IsActive
             };
+        }
+
+        public async Task<Coupon?> GetCouponByIdNoTrackingAsync(Guid couponId)
+        {
+            return await _appDbContext.Coupons
+    .AsNoTracking()
+    .FirstOrDefaultAsync(e => e.Id == couponId);
         }
     }
 }

@@ -22,7 +22,20 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
     });
-builder.Services.AddDbContext<AppDbContext>(op => op.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(op =>
+{
+    op.UseNpgsql(connectionString);
+    if (builder.Environment.IsDevelopment())
+    {
+        op.EnableSensitiveDataLogging();
+        op.EnableDetailedErrors();
+    }
+});
+builder.Host.UseDefaultServiceProvider(options =>
+{
+    options.ValidateScopes = true;
+    options.ValidateOnBuild = true;
+});
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
