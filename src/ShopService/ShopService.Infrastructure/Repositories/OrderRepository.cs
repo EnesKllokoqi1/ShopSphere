@@ -263,7 +263,7 @@ namespace ShopService.Infrastructure.Repositories
             return total ?? 0m;
         }
 
-        public async Task<Order> MakeOrderAsync(Order order, int attempt = 1)
+        public async Task<Order> MakeOrderAsync(Order order, int? attempt = 1)
         {
             if (attempt > 5)
                 throw new InvalidOperationException("Could not generate a unique order number after several tries.");
