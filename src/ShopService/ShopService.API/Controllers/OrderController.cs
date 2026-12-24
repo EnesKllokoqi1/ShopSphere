@@ -41,9 +41,6 @@ namespace ShopService.API.Controllers
         [HttpPost]
         public async Task<ActionResult<OrderResponseDTO>> MakeOrderAsync([FromBody] PlaceOrderDTO placeOrderDTO)
         {
-            var userId = GetCurrentUserId();
-            if (userId is null)
-                return Unauthorized(new { Status = "Error", ErrorMessage = "Not authenticated", Timestamp = DateTime.UtcNow });
 
             var userId = GetCurrentUserId();
             if (userId is null)
@@ -185,8 +182,6 @@ namespace ShopService.API.Controllers
             if (userId is null)
                 return Unauthorized(new { Status = "Error", ErrorMessage = "Not authenticated", Timestamp = DateTime.UtcNow });
 
-            pageNumber = Math.Max(1, pageNumber);
-            pageSize = Math.Clamp(pageSize, 1, 100);
 
             var userOrders = await _orderService.GetOrdersByUserIdAsync(userId.Value, pageNumber, pageSize);
 
@@ -242,9 +237,6 @@ namespace ShopService.API.Controllers
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 10)
         {
-            pageNumber = Math.Max(1, pageNumber);
-            pageSize = Math.Clamp(pageSize, 1, 100);
-
             var orders = await _orderService.GetAllAsync(pageNumber, pageSize);
 
             return Ok(new
@@ -395,9 +387,6 @@ namespace ShopService.API.Controllers
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 10)
         {
-            pageNumber = Math.Max(1, pageNumber);
-            pageSize = Math.Clamp(pageSize, 1, 100);
-
             var ordersByStatus = await _orderService.GetOrdersByStatusAsync(orderStatus, pageNumber, pageSize);
 
             return Ok(new
