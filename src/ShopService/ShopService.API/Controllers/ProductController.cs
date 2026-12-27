@@ -16,147 +16,221 @@ namespace ShopService.API.Controllers
         {
             _productService = productService;
         }
+
         private Guid? GetCurrentUserId() =>
-        Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+            Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+
+        private UnauthorizedObjectResult NotAuthenticated() => Unauthorized(new
+        {
+            Status = "Error",
+            ErrorMessage = "Authentication is required.",
+            Timestamp = DateTime.UtcNow
+        });
+
+        private NotFoundObjectResult ProductNotFound() => NotFound(new
+        {
+            Status = "Error",
+            ErrorMessage = "Product not found.",
+            Timestamp = DateTime.UtcNow
+        });
+
         [Authorize]
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ProductResponseDTO>>> GetAllProducts([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<ActionResult> GetAllProducts([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
+            if (userId is null) return NotAuthenticated();
+
             var products = await _productService.GetAllProducts(pageNumber, pageSize);
-            return Ok(products);
+
+            return Ok(new
+            {
+                Status = "Success",
+                Message = $"Retrieved {products.Count()} products.",
+                Data = products,
+                Pagination = new { PageNumber = pageNumber, PageSize = pageSize },
+                Timestamp = DateTime.UtcNow
+            });
         }
+
         [Authorize]
         [HttpGet("{productId:guid}")]
-        public async Task<ActionResult<ProductResponseDTO>> GetProductById([FromRoute] Guid productId)
+        public async Task<ActionResult> GetProductById([FromRoute] Guid productId)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
-            var product = await _productService.GetSpecificProduct(productId);
-            if (product is null)
-            {
-                return NotFound(new { Message = "Product not found." });
-            }
+            if (userId is null) return NotAuthenticated();
 
-            return Ok(product);
+            var product = await _productService.GetSpecificProduct(productId);
+            if (product is null) return ProductNotFound();
+
+            return Ok(new
+            {
+                Status = "Success",
+                Message = "Product has been found.",
+                Data = product,
+                Timestamp = DateTime.UtcNow
+            });
         }
+
         [Authorize]
         [HttpGet("categories")]
-        public async Task<ActionResult<IEnumerable<ProductCategoryResponseDTO>>> GetProductCategories([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<ActionResult> GetProductCategories([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
+            if (userId is null) return NotAuthenticated();
+
+            var categories = await _productService.GetProductCategories(pageNumber, pageSize);
+
+            return Ok(new
             {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
-            var categories = await _productService.GetProductCategories(pageNumber,pageSize);
-            return Ok(categories);
+                Status = "Success",
+                Message = $"Retrieved {categories.Count()} product categories.",
+                Data = categories,
+                Pagination = new { PageNumber = pageNumber, PageSize = pageSize },
+                Timestamp = DateTime.UtcNow
+            });
         }
+
         [Authorize(Policy = "AdminOnly")]
         [HttpPost]
-        public async Task<ActionResult<ProductResponseDTO>> CreateProduct([FromBody] CreateProductDTO createProductDTO)
+        public async Task<ActionResult> CreateProduct([FromBody] CreateProductDTO createProductDTO)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
+            if (userId is null) return NotAuthenticated();
+
             var createdProduct = await _productService.CreateProduct(createProductDTO);
             if (createdProduct is null)
             {
-                return Conflict(new { Message = "Product already exists." });
+                return Conflict(new
+                {
+                    Status = "Error",
+                    ErrorMessage = "Product could not be created. A product with this name/SKU/slug already exists.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             return CreatedAtAction(
                 nameof(GetProductById),
                 new { productId = createdProduct.Id },
-                createdProduct
+                new
+                {
+                    Status = "Success",
+                    Message = "Product created successfully.",
+                    Data = createdProduct,
+                    Timestamp = DateTime.UtcNow
+                }
             );
         }
+
         [Authorize(Policy = "AdminOnly")]
         [HttpPut("{productId:guid}")]
-        public async Task<ActionResult<ProductResponseDTO>> UpdateProduct([FromRoute] Guid productId, [FromBody] UpdateProductDTO updateProductDTO)
+        public async Task<ActionResult> UpdateProduct([FromRoute] Guid productId, [FromBody] UpdateProductDTO updateProductDTO)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
-            var updatedProduct = await _productService.UpdateProductDto(updateProductDTO, productId);
-            if (updatedProduct is null)
-            {
-                return NotFound(new { Message = "Product not found." });
-            }
+            if (userId is null) return NotAuthenticated();
 
-            return Ok(updatedProduct);
+            var updatedProduct = await _productService.UpdateProductDto(updateProductDTO, productId);
+            if (updatedProduct is null) return ProductNotFound();
+
+            return Ok(new
+            {
+                Status = "Success",
+                Message = "Product updated successfully.",
+                Data = updatedProduct,
+                Timestamp = DateTime.UtcNow
+            });
         }
+
         [Authorize(Policy = "AdminOnly")]
         [HttpDelete("{productId:guid}")]
         public async Task<ActionResult> DeleteProduct([FromRoute] Guid productId)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
+            if (userId is null) return NotAuthenticated();
+
             var success = await _productService.DeleteProduct(productId);
-            if (!success)
-            {
-                return NotFound(new { Message = "Product not found." });
-            }
+            if (!success) return ProductNotFound();
 
             return NoContent();
         }
+
         [Authorize(Policy = "AdminOnly")]
         [HttpPut("{productId:guid}/stock")]
         public async Task<ActionResult> AdjustStock([FromRoute] Guid productId, [FromBody] AdjustStockDTO adjustStockDto)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
+            if (userId is null) return NotAuthenticated();
+
             var success = await _productService.AdjustStockAsync(productId, adjustStockDto.QuantityChange);
             if (!success)
             {
-                return NotFound(new { Message = "Unable to adjust stock. Product may not exist, or the adjustment would result in negative stock." });
+                return NotFound(new
+                {
+                    Status = "Error",
+                    ErrorMessage = "Unable to adjust stock. Product may not exist, or the adjustment would result in negative stock.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
-            return Ok(new { Message = "Stock successfully adjusted." });
+            return Ok(new
+            {
+                Status = "Success",
+                Message = "Stock successfully adjusted.",
+                Timestamp = DateTime.UtcNow
+            });
         }
-        [HttpGet("low-stock")]
+
         [Authorize(Policy = "AdminOnly")]
-        public async Task<ActionResult<IEnumerable<ProductResponseDTO>>> GetLowStockProducts([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        [HttpGet("low-stock")]
+        public async Task<ActionResult> GetLowStockProducts([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var userId = GetCurrentUserId();
-            if (userId is null)
+            if (userId is null) return NotAuthenticated();
+
+            var lowStockProducts = await _productService.GetLowStockProductsAsync(pageNumber, pageSize);
+
+            return Ok(new
             {
-                return Unauthorized(new { Message = "Authentication is required." });
-            }
-            var lowStockProducts = await _productService.GetLowStockProductsAsync(pageNumber,pageSize);
-            return Ok(lowStockProducts);
+                Status = "Success",
+                Message = $"Retrieved {lowStockProducts.Count()} low-stock products.",
+                Data = lowStockProducts,
+                Pagination = new { PageNumber = pageNumber, PageSize = pageSize },
+                Timestamp = DateTime.UtcNow
+            });
         }
+
         [AllowAnonymous]
         [HttpGet("featured")]
-        public async Task<ActionResult<IEnumerable<ProductResponseDTO>>> GetFeaturedProducts([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<ActionResult> GetFeaturedProducts([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var featuredProducts = await _productService.GetFeaturedProducts(pageNumber, pageSize);
-            return Ok(featuredProducts);
+
+            return Ok(new
+            {
+                Status = "Success",
+                Message = $"Retrieved {featuredProducts.Count()} featured products.",
+                Data = featuredProducts,
+                Pagination = new { PageNumber = pageNumber, PageSize = pageSize },
+                Timestamp = DateTime.UtcNow
+            });
         }
+
         [AllowAnonymous]
         [HttpGet("{productId:guid}/reviews")]
-        public async Task<ActionResult<IEnumerable<ProductReviewResponseDTO>>> GetProductReviews([FromRoute] Guid productId, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<ActionResult> GetProductReviews([FromRoute] Guid productId, [FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var productReviews = await _productService.GetProductReviews(productId, pageNumber, pageSize);
-            return Ok(productReviews);
+
+            return Ok(new
+            {
+                Status = "Success",
+                Message = $"Retrieved {productReviews.Count()} reviews for this product.",
+                Data = productReviews,
+                Pagination = new { PageNumber = pageNumber, PageSize = pageSize },
+                Timestamp = DateTime.UtcNow
+            });
         }
     }
+
     public record AdjustStockDTO(int QuantityChange);
 }

@@ -3,11 +3,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ShopService.Application.DTOs.CouponDTOs;
 using ShopService.Application.Interfaces;
-using ShopService.Application.Service;
-using ShopService.Domain.Entities;
-using ShopService.Domain.Enums;
-using Sprache;
-using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
 namespace ShopService.API.Controllers
@@ -17,53 +12,77 @@ namespace ShopService.API.Controllers
     public class CouponController : ControllerBase
     {
         private readonly ICouponService _couponService;
+
         public CouponController(ICouponService couponService)
         {
             _couponService = couponService;
         }
+
         private Guid? GetCurrentUserId() =>
-          Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
-        [Authorize(Policy ="AdminOnly")]
-        [HttpPost]
-        public async Task<ActionResult<CouponResponseDTO>> CreateCoupon([FromBody]CreateCouponDTO createCouponDTO)
+            Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+
+        private UnauthorizedObjectResult NotAuthenticated() => Unauthorized(new
         {
+            Status = "Error",
+            Message = "Authentication is required.",
+            Timestamp = DateTime.UtcNow
+        });
+
+        [Authorize(Policy = "AdminOnly")]
+        [HttpPost]
+        public async Task<ActionResult<CouponResponseDTO>> CreateCoupon([FromBody] CreateCouponDTO createCouponDTO)
+        {
+            var userId = GetCurrentUserId();
+            if (userId is null) return NotAuthenticated();
             var coupon = await _couponService.CreateCouponAsync(createCouponDTO);
             if (coupon is null)
             {
                 return Conflict(new
                 {
                     Status = "Error",
-                    Message = "A coupon with that code already exists",
-                    TimeStamp = DateTime.UtcNow
+                    Message = "A coupon with that code already exists.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
+
             return CreatedAtAction(
-                     nameof(GetCouponById),
-                     new { couponId = coupon.Id },
-                     coupon
-                 ); ;
+                nameof(GetCouponById),
+                new { couponId = coupon.Id },
+                coupon);
         }
-        [Authorize(Policy ="AdminOnly")]
+
+        [Authorize(Policy = "AdminOnly")]
         [HttpPut("{couponId:guid}")]
         public async Task<ActionResult<CouponResponseDTO>> UpdateCoupon([FromBody] UpdateCouponDTO updateCouponDTO, [FromRoute] Guid couponId)
         {
-            var coupon = await _couponService.UpdateCouponAsync(updateCouponDTO,couponId);
+            var userId = GetCurrentUserId();
+            if (userId is null) return NotAuthenticated();
+            var coupon = await _couponService.UpdateCouponAsync(updateCouponDTO, couponId);
             if (coupon is null)
             {
-                return Conflict(new { Message = "Coupon could not be updated. It may not exist or the code is already taken." });
+                return Conflict(new
+                {
+                    Status = "Error",
+                    Message = "Coupon could not be updated. It may not exist or the code is already taken.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
+
             return Ok(new
             {
                 Status = "Success",
-                Message = "Coupon has been successfuly updated",
+                Message = "Coupon has been updated successfully.",
                 Coupon = coupon,
-                TimeStamp = DateTime.UtcNow
+                Timestamp = DateTime.UtcNow
             });
         }
+
         [Authorize(Policy = "AdminOnly")]
         [HttpDelete("{couponId:guid}")]
         public async Task<ActionResult<CouponResponseDTO>> DeleteCoupon([FromRoute] Guid couponId)
         {
+            var userId = GetCurrentUserId();
+            if (userId is null) return NotAuthenticated();
             var result = await _couponService.DeleteCouponAsync(couponId);
             if (!result)
             {
@@ -71,11 +90,13 @@ namespace ShopService.API.Controllers
                 {
                     Status = "Error",
                     Message = "Coupon could not be deleted. It may not exist or is in use by existing orders.",
-                    TimeStamp = DateTime.UtcNow
+                    Timestamp = DateTime.UtcNow
                 });
             }
+
             return NoContent();
         }
+
         [AllowAnonymous]
         [HttpGet("check-duplicate")]
         public async Task<ActionResult> CheckDuplicateCoupon([FromQuery] string code)
@@ -86,17 +107,19 @@ namespace ShopService.API.Controllers
                 return Conflict(new
                 {
                     Status = "Error",
-                    Message = "Coupons exist with that code",
-                    TimeStamp = DateTime.UtcNow
+                    Message = "A coupon with that code already exists.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
+
             return Ok(new
             {
                 Status = "Success",
-                Message = "Code is available",
-                TimeStamp = DateTime.UtcNow
+                Message = "Code is available.",
+                Timestamp = DateTime.UtcNow
             });
         }
+
         [AllowAnonymous]
         [HttpGet("by-code")]
         public async Task<ActionResult<CouponResponseDTO>> GetCouponByCode([FromQuery] string code)
@@ -107,18 +130,20 @@ namespace ShopService.API.Controllers
                 return NotFound(new
                 {
                     Status = "Error",
-                    Message = "Coupon not found",
-                    TimeStamp = DateTime.UtcNow
+                    Message = "Coupon not found.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
+
             return Ok(new
             {
                 Status = "Success",
-                Message = "Coupon has been found",
+                Message = "Coupon has been found.",
                 Coupon = coupon,
-                TimeStamp = DateTime.UtcNow
+                Timestamp = DateTime.UtcNow
             });
         }
+
         [AllowAnonymous]
         [HttpGet("{couponId:guid}")]
         public async Task<ActionResult<CouponResponseDTO>> GetCouponById([FromRoute] Guid couponId)
@@ -129,21 +154,23 @@ namespace ShopService.API.Controllers
                 return NotFound(new
                 {
                     Status = "Error",
-                    Message= "Coupon not found",
-                    TimeStamp =DateTime.UtcNow
+                    Message = "Coupon not found.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
+
             return Ok(new
             {
                 Status = "Success",
-                Message = "Coupon has been found",
+                Message = "Coupon has been found.",
                 Coupon = coupon,
-                TimeStamp = DateTime.UtcNow
+                Timestamp = DateTime.UtcNow
             });
         }
+
         [AllowAnonymous]
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetAllCouponsAsync([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetAllCouponsAsync([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var coupons = await _couponService.GetAllCouponsAsync(pageNumber, pageSize);
             return Ok(new
@@ -159,11 +186,12 @@ namespace ShopService.API.Controllers
                 Timestamp = DateTime.UtcNow
             });
         }
+
         [AllowAnonymous]
         [HttpGet("by-product/{productId:guid}")]
-        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetCouponsLinkedToProduct([FromRoute] Guid productId, [FromQuery] int pageNumber=1, [FromQuery] int pageSize=10)
+        public async Task<ActionResult<IEnumerable<CouponResponseDTO>>> GetCouponsLinkedToProduct([FromRoute] Guid productId, [FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
-           var couponsLinkedToProduct=  await _couponService.GetCouponsLinkedToProduct(productId, pageNumber, pageSize);
+            var couponsLinkedToProduct = await _couponService.GetCouponsLinkedToProduct(productId, pageNumber, pageSize);
             return Ok(new
             {
                 Status = "Success",
@@ -176,8 +204,8 @@ namespace ShopService.API.Controllers
                 },
                 Timestamp = DateTime.UtcNow
             });
-
         }
+
         [AllowAnonymous]
         [HttpGet("{couponId:guid}/products")]
         public async Task<ActionResult<IEnumerable<ProductSummaryDTO>>> GetProductsLinkedToCoupon([FromRoute] Guid couponId, [FromQuery] int pageNumber, [FromQuery] int pageSize)
@@ -196,63 +224,65 @@ namespace ShopService.API.Controllers
                 Timestamp = DateTime.UtcNow
             });
         }
-        [Authorize(Policy ="AdminOnly")]
+
+        [Authorize(Policy = "AdminOnly")]
         [HttpPost("{couponId:guid}/products/{productId:guid}")]
         public async Task<ActionResult> AddProductToCouponAsync([FromRoute] Guid couponId, [FromRoute] Guid productId)
         {
+            var userId = GetCurrentUserId();
+            if (userId is null) return NotAuthenticated();
             var result = await _couponService.AddProductToCouponAsync(couponId, productId);
             if (!result)
             {
                 return NotFound(new
                 {
                     Status = "Error",
-                    Message = "Coupon or product has not been found",
-                    TimeStamp = DateTime.UtcNow
+                    Message = "Coupon or product was not found, or the product is already linked to this coupon.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
+
             return Ok(new
             {
                 Status = "Success",
-                Message = "Product has been added to coupon",
-                TimeStamp = DateTime.UtcNow
+                Message = "Product has been added to the coupon.",
+                Timestamp = DateTime.UtcNow
             });
         }
-        [Authorize(Policy ="AdminOnly")]
+
+        [Authorize(Policy = "AdminOnly")]
         [HttpDelete("{couponId:guid}/products/{productId:guid}")]
         public async Task<ActionResult> RemoveProductFromCoupon([FromRoute] Guid couponId, [FromRoute] Guid productId)
         {
-            var result = await _couponService.RemoveProductFromCouponAsync(couponId,productId);
+            var userId = GetCurrentUserId();
+            if (userId is null) return NotAuthenticated();
+            var result = await _couponService.RemoveProductFromCouponAsync(couponId, productId);
             if (!result)
             {
                 return NotFound(new
                 {
                     Status = "Error",
                     Message = "Coupon or product was not found, or the product is not linked to this coupon.",
-                    TimeStamp = DateTime.UtcNow
+                    Timestamp = DateTime.UtcNow
                 });
             }
-            return NoContent(); 
+
+            return NoContent();
         }
+
         [Authorize]
         [HttpGet("{couponId:guid}/my-usage")]
         public async Task<ActionResult> GetUserUsageCount([FromRoute] Guid couponId)
         {
-            var userId =  GetCurrentUserId();
-            if (userId is null)
-            {
-                return Unauthorized(new
-                {
-                    Status = "Error",
-                    Message = "User has not been authenticated",
-                    TimeStamp = DateTime.UtcNow
-                });
-            }
+            var userId = GetCurrentUserId();
+            if (userId is null) return NotAuthenticated();
+
             var count = await _couponService.GetUserUsageCountAsync(couponId, userId.Value);
             return Ok(new
             {
                 Status = "Success",
                 UserUsageCount = count,
-                TimeStamp = DateTime.UtcNow
+                Timestamp = DateTime.UtcNow
             });
         }
     }

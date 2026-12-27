@@ -154,7 +154,7 @@ namespace ShopService.API.Controllers
         }
         [Authorize(Policy = "AdminOnly")]
         [HttpGet("user/{userId:guid}")]
-        public async Task<ActionResult<IEnumerable<ReviewResponseDTO>>> GetReviewsByUserId([FromRoute] Guid userId, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10)
+        public async Task<ActionResult<IEnumerable<ReviewResponseDTO>>> GetReviewsByUserId([FromRoute] Guid userId, [FromQuery] int pageNumber , [FromQuery] int pageSize)
         {
             var reviews = await _reviewService.GetReviewsByUserIdAsync(userId, pageNumber, pageSize);
             return Ok(new

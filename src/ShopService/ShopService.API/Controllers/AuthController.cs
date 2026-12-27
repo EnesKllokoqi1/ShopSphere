@@ -27,14 +27,18 @@ namespace ShopService.API.Controllers
             {
                 return Conflict(new
                 {
-                    Message = "A user with this email address already exists."
+                    Status = "Error",
+                    Message = "A user with this email address already exists.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
 
             return StatusCode(StatusCodes.Status201Created, new
             {
+                Status = "Success",
                 Message = "User account created successfully.",
-                User = user
+                User = user,
+                Timestamp = DateTime.UtcNow
             });
         }
 
@@ -44,13 +48,20 @@ namespace ShopService.API.Controllers
             var tokens = await _authService.LogInAsync(userLoginDTO);
             if (tokens is null)
             {
-                return Unauthorized(new { Message = "Invalid email or password." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "Invalid email or password.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             CreateCookies(tokens);
             return Ok(new
             {
-                Message = "User has logged in successfully."
+                Status = "Success",
+                Message = "User has logged in successfully.",
+                Timestamp = DateTime.UtcNow
             });
         }
 
@@ -60,13 +71,20 @@ namespace ShopService.API.Controllers
         {
             if (!TryGetUserId(out var userId))
             {
-                return Unauthorized(new { Message = "User is not authenticated." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "User is not authenticated.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
             await _authService.LogoutAsync(userId);
             DeleteCookies();
             return Ok(new
             {
-                Message = "User has logged out successfully."
+                Status = "Success",
+                Message = "User has logged out successfully.",
+                Timestamp = DateTime.UtcNow
             });
         }
 
@@ -76,13 +94,30 @@ namespace ShopService.API.Controllers
         {
             if (!TryGetUserId(out var userId))
             {
-                return Unauthorized(new { Message = "User is not authenticated." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "User is not authenticated.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
             var success = await _authService.DeleteUserAsync(userId);
             if (!success)
-                return Conflict(new { Message = "Cannot delete account with existing orders or reviews." });
+            {
+                return Conflict(new
+                {
+                    Status = "Error",
+                    Message = "Cannot delete account with existing orders or reviews.",
+                    Timestamp = DateTime.UtcNow
+                });
+            }
             DeleteCookies();
-            return Ok(new { Message = "User account deleted successfully." });
+            return Ok(new
+            {
+                Status = "Success",
+                Message = "User account deleted successfully.",
+                Timestamp = DateTime.UtcNow
+            });
         }
 
         [Authorize]
@@ -91,7 +126,12 @@ namespace ShopService.API.Controllers
         {
             if (!TryGetUserId(out var userId))
             {
-                return Unauthorized(new { Message = "User is not authenticated." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "User is not authenticated.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             var user = await _authService.UpdateUserAsync(userUpdateDTO, userId);
@@ -99,14 +139,18 @@ namespace ShopService.API.Controllers
             {
                 return NotFound(new
                 {
-                    Message = "User was not found."
+                    Status = "Error",
+                    Message = "User was not found.",
+                    Timestamp = DateTime.UtcNow
                 });
             }
 
             return Ok(new
             {
+                Status = "Success",
                 Message = "User details updated successfully.",
-                User = user
+                User = user,
+                Timestamp = DateTime.UtcNow
             });
         }
 
@@ -124,10 +168,21 @@ namespace ShopService.API.Controllers
 
             if (user is null)
             {
-                return Ok(new { Message = "If the email requires verification, a new token has been generated." });
+                return Ok(new
+                {
+                    Status = "Success",
+                    Message = "If the email requires verification, a new token has been generated.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
-            return Ok(new { Message = "New verification token generated.", Data = user });
+            return Ok(new
+            {
+                Status = "Success",
+                Message = "New verification token generated.",
+                Data = user,
+                Timestamp = DateTime.UtcNow
+            });
         }
         [Authorize]
         [HttpGet("me")]
@@ -135,13 +190,23 @@ namespace ShopService.API.Controllers
         {
             if (!TryGetUserId(out var userId))
             {
-                return Unauthorized(new { Message = "User is not authenticated." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "User is not authenticated.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             var user = await _authService.GetUserByIdAsync(userId);
             if (user is null)
             {
-                return NotFound(new { Message = "User was not found." });
+                return NotFound(new
+                {
+                    Status = "Error",
+                    Message = "User was not found.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             return Ok(user);
@@ -153,20 +218,32 @@ namespace ShopService.API.Controllers
             var refreshToken = Request.Cookies["refresh_token"];
             if (string.IsNullOrWhiteSpace(refreshToken))
             {
-                return Unauthorized(new { Message = "A valid session cookie is required to refresh tokens." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "A valid session cookie is required to refresh tokens.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             var tokens = await _authService.RefreshTokens(refreshToken);
             if (tokens is null)
             {
                 DeleteCookies();
-                return Unauthorized(new { Message = "Invalid or expired refresh token." });
+                return Unauthorized(new
+                {
+                    Status = "Error",
+                    Message = "Invalid or expired refresh token.",
+                    Timestamp = DateTime.UtcNow
+                });
             }
 
             CreateCookies(tokens);
             return Ok(new
             {
-                Message = "Tokens generated successfully."
+                Status = "Success",
+                Message = "Tokens generated successfully.",
+                Timestamp = DateTime.UtcNow
             });
         }
 
