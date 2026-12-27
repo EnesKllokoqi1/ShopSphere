@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ShopService.Application.DTOs.ReviewDTOs;
 using ShopService.Application.Interfaces;
 using ShopService.Domain.Entities;
@@ -14,13 +15,33 @@ namespace ShopService.Infrastructure.Repositories
         {
             _appDbContext = appDbContext;
         }
-        public async Task<Review> CreateReviewAsync(Review review)
+        public async Task<Review?> CreateReviewAsync(Review review)
         {
-            _appDbContext.Reviews.Add(review);
-            await _appDbContext.SaveChangesAsync();
-            return review;
-        }
+            if (review.ProductId is null) return null;
 
+            var productExists = await _appDbContext.Products
+                .AnyAsync(p => p.Id == review.ProductId);
+            if (!productExists) return null;
+
+            _appDbContext.Reviews.Add(review);
+
+            try
+            {
+                await _appDbContext.SaveChangesAsync();
+                return review;
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                _appDbContext.Entry(review).State = EntityState.Detached;
+                return null;
+            }
+        }
+        private static bool IsUniqueViolation(DbUpdateException ex)
+        {
+            return ex.InnerException is PostgresException pgEx
+                && pgEx.SqlState == "23505"
+                && pgEx.ConstraintName == "IX_Reviews_UserId_ProductId";
+        }
         public async Task<bool> DeleteReviewAsync(Guid reviewId)
         {
             var review = await _appDbContext.Reviews.FindAsync(reviewId);
@@ -96,23 +117,10 @@ namespace ShopService.Infrastructure.Repositories
 
         public async Task<bool> UserAlreadyReviewedProductAsync(Guid? userId, Guid? productId)
         {
+            if (userId is null || productId is null) return false;
+
             return await _appDbContext.Reviews
-         .AnyAsync(r => r.UserId == userId && r.ProductId == productId);
-        }
-
-        public async Task<IEnumerable<ReviewResponseDTO>> GetMyReviews(Guid userId, int pageNumber = 1, int pageSize = 10)
-        {
-            var reviews = await _appDbContext.Reviews
-                .AsNoTracking()
-                .Where(e => e.UserId == userId)
-                .OrderBy(r => r.CreatedAt)
-                .ThenBy(r => r.Id)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .Select(MapToReviewResponseDTO())
-                .ToListAsync();
-            return reviews;
-
+                .AnyAsync(r => r.UserId == userId && r.ProductId == productId);
         }
     }
 }

@@ -23,7 +23,11 @@ namespace ShopService.Application.Service
 
             var review = MapMakeReviewDTO(makeReviewDTO, userId);
             var created = await _reviewRepository.CreateReviewAsync(review);
+            if (created is null) return null;
+
             var full = await _reviewRepository.GetReviewByIdAsync(created.Id);
+            if (full is null) return null;
+
             return MapReviewResponseDTO(full);
 
         }
@@ -38,13 +42,6 @@ namespace ShopService.Application.Service
             pageNumber = Math.Max(1, pageNumber);
             pageSize = Math.Clamp(pageSize, 1, 100);
             return _reviewRepository.GetAllReviewsAsync(pageNumber,pageSize);
-        }
-
-        public Task<IEnumerable<ReviewResponseDTO>> GetMyReviewsAsync(Guid userId, int pageNumber, int pageSize)
-        {
-            pageNumber = Math.Max(1, pageNumber);
-            pageSize = Math.Clamp(pageSize, 1, 100);
-            return _reviewRepository.GetMyReviews(userId, pageNumber, pageSize);
         }
 
         public async Task<ReviewResponseDTO?> GetReviewByIdAsync(Guid guid)
@@ -69,11 +66,11 @@ namespace ShopService.Application.Service
         {
             var review = MapUpdateReviewDTO(updateReviewDTO);
             var result = await _reviewRepository.UpdateReviewAsync(review, reviewId);
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
+
             var updatedReview = await _reviewRepository.GetReviewByIdAsync(result.Id);
+            if (updatedReview is null) return null;
+
             return MapReviewResponseDTO(updatedReview);
         }
         private Review MapMakeReviewDTO(MakeReviewDTO makeReviewDTO, Guid userId) => new Review
@@ -90,8 +87,8 @@ namespace ShopService.Application.Service
             {
                 Id = review.Id,
                 Rating = review.Rating,
-                Comment = review.Comment ?? string.Empty,
-               CreatedAt = review.CreatedAt,
+                Comment = review.Comment,
+                CreatedAt = review.CreatedAt,
                 UserId = review.UserId,
                 UserName = review.User != null ? review.User.FirstName : string.Empty,
                 ProductId = review.ProductId,

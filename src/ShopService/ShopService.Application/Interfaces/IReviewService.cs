@@ -13,7 +13,6 @@ namespace ShopService.Application.Interfaces
         Task<ReviewResponseDTO?> UpdateReviewAsync(UpdateReviewDTO updateReviewDTO,Guid reviewId);
         Task<bool> DeleteReviewAsync(Guid reviewId);
         Task<IEnumerable<ReviewResponseDTO>> GetAllReviewsAsync(int pageNumber,int pageSize);
-        Task<IEnumerable<ReviewResponseDTO>> GetMyReviewsAsync(Guid userId,int pageNumber, int pageSize);
         Task<ReviewResponseDTO?> GetReviewByIdAsync(Guid guid);
         Task<IEnumerable<ReviewResponseDTO>> GetReviewsByUserIdAsync(Guid userId,int pageNumber,int pageSize);
     }
