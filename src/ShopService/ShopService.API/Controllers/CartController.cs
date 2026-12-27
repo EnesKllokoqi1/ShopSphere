@@ -21,12 +21,19 @@ namespace ShopService.API.Controllers
         private Guid? GetCurrentUserId() =>
             Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
 
+        private UnauthorizedObjectResult NotAuthenticated() => Unauthorized(new
+        {
+            Status = "Error",
+            Message = "Authentication is required.",
+            Timestamp = DateTime.UtcNow
+        });
+
         [Authorize]
         [HttpPost]
         public async Task<ActionResult<CartResponseDTO?>> CreateCart([FromBody] CreateCartDTO createCartDTO)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var response = await _cartService.CreateCartAsync(createCartDTO, userId.Value);
             if (response is null)
@@ -54,7 +61,7 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult> DeleteCart([FromRoute] Guid cartId)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var result = await _cartService.DeleteCart(cartId, userId.Value);
             if (!result)
@@ -75,7 +82,7 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult<CartItemResponseDTO?>> GetCartItemById([FromRoute] Guid itemId)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var cartItem = await _cartService.GetCartItemByIdAsync(itemId, userId.Value);
             if (cartItem is null)
@@ -99,12 +106,10 @@ namespace ShopService.API.Controllers
 
         [Authorize]
         [HttpPut("items/{itemId:guid}")]
-        public async Task<ActionResult<CartItemResponseDTO?>> UpdateCartItem(
-            [FromBody] UpdateCartItemDTO updatedCartItemDTO,
-            [FromRoute] Guid itemId)
+        public async Task<ActionResult<CartItemResponseDTO?>> UpdateCartItem([FromBody] UpdateCartItemDTO updatedCartItemDTO, [FromRoute] Guid itemId)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var cartItem = await _cartService.UpdateCartItem(updatedCartItemDTO, itemId, userId.Value);
             if (cartItem is null)
@@ -132,7 +137,7 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult> RemoveCartItemFromCart([FromRoute] Guid itemId)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var removed = await _cartService.RemoveCartItemFromCart(itemId, userId.Value);
             if (!removed)
@@ -153,7 +158,7 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult<CartItemResponseDTO?>> AddCartItem([FromBody] AddCartItemDTO addCartItemDTO)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var cartItem = await _cartService.AddCartItemToCart(addCartItemDTO, userId.Value);
             if (cartItem is null)
@@ -178,12 +183,10 @@ namespace ShopService.API.Controllers
 
         [Authorize]
         [HttpGet("items")]
-        public async Task<ActionResult<IEnumerable<CartItemResponseDTO>?>> GetAllCartItems(
-            [FromQuery] int pageNumber=1,
-            [FromQuery] int pageSize=10)
+        public async Task<ActionResult<IEnumerable<CartItemResponseDTO>?>> GetAllCartItems([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized();
+            if (userId is null) return NotAuthenticated();
 
             var cartItems = await _cartService.GetAllCartItems(userId.Value, pageNumber, pageSize);
 
@@ -192,7 +195,12 @@ namespace ShopService.API.Controllers
                 Status = "Success",
                 Timestamp = DateTime.UtcNow,
                 Message = "Cart items have been fetched successfully.",
-                CartItems = cartItems
+                CartItems = cartItems,
+                Pagination = new
+                {
+                    PageNumber = pageNumber,
+                    PageSize = pageSize
+                }
             });
         }
 
@@ -201,7 +209,7 @@ namespace ShopService.API.Controllers
         public async Task<ActionResult<CartResponseDTO?>> GetMyCart()
         {
             var userId = GetCurrentUserId();
-            if (userId is null) return Unauthorized(new { Message = "Authentication is required." });
+            if (userId is null) return NotAuthenticated();
 
             var myCart = await _cartService.GetUsersCart(userId.Value);
             if (myCart is null)
